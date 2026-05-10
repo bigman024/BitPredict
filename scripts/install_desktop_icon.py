@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageFont
 except ImportError:
     print("Pillow not installed. Run:  venv/bin/pip install Pillow")
     sys.exit(1)
@@ -31,52 +31,22 @@ VBS_PATH     = PROJECT_ROOT / "bitpredict.vbs"
 
 # ── Icon drawing ──────────────────────────────────────────────────────────────
 
-def _draw_btc_symbol(draw: "ImageDraw.ImageDraw", size: int) -> None:
-    """Draw white Bitcoin ₿ symbol onto draw (orange circle already present)."""
-    s = size
-    bg = (247, 147, 26, 255)
-    fg = (255, 255, 255, 255)
-
-    stem_x1 = int(s * 0.22)
-    stem_x2 = int(s * 0.34)
-    draw.rectangle([stem_x1, int(s * 0.15), stem_x2, int(s * 0.85)], fill=fg)
-
-    # Upper bump
-    bump_r = int(s * 0.22)
-    draw.pieslice(
-        [stem_x2 - bump_r, int(s * 0.15),
-         stem_x2 + bump_r + int(s * 0.04), int(s * 0.15) + bump_r * 2],
-        start=-90, end=90, fill=fg,
-    )
-    draw.pieslice(
-        [stem_x2 - bump_r + int(s * 0.08), int(s * 0.22),
-         stem_x2 + bump_r + int(s * 0.04) - int(s * 0.02), int(s * 0.15) + bump_r * 2 - int(s * 0.08)],
-        start=-90, end=90, fill=bg,
-    )
-
-    # Lower bump
-    draw.pieslice(
-        [stem_x2 - bump_r, int(s * 0.50) - int(s * 0.02),
-         stem_x2 + bump_r + int(s * 0.06), int(s * 0.85)],
-        start=-90, end=90, fill=fg,
-    )
-    draw.pieslice(
-        [stem_x2 - bump_r + int(s * 0.08), int(s * 0.50) + int(s * 0.06),
-         stem_x2 + bump_r + int(s * 0.06) - int(s * 0.02), int(s * 0.85) - int(s * 0.08)],
-        start=-90, end=90, fill=bg,
-    )
-
-    # Top and bottom serifs (horizontal bars sticking out)
-    sx1, sx2 = int(s * 0.16), int(s * 0.40)
-    draw.rectangle([sx1, int(s * 0.12), sx2, int(s * 0.20)], fill=fg)
-    draw.rectangle([sx1, int(s * 0.80), sx2, int(s * 0.88)], fill=fg)
+_FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
 def make_btc_icon(size: int) -> "Image.Image":
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     draw.ellipse([0, 0, size - 1, size - 1], fill=(247, 147, 26, 255))
-    _draw_btc_symbol(draw, size)
+
+    font_size = int(size * 0.58)
+    font = ImageFont.truetype(_FONT_PATH, font_size)
+    bbox = draw.textbbox((0, 0), "₿", font=font)
+    glyph_w = bbox[2] - bbox[0]
+    glyph_h = bbox[3] - bbox[1]
+    x = (size - glyph_w) // 2 - bbox[0]
+    y = (size - glyph_h) // 2 - bbox[1]
+    draw.text((x, y), "₿", font=font, fill=(255, 255, 255, 255))
     return img
 
 
