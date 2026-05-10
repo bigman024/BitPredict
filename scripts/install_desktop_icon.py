@@ -132,7 +132,15 @@ def write_vbs(vbs_path: Path) -> None:
 
 def create_lnk(win_user: str, ico_path: Path, vbs_path: Path) -> str:
     """Create Desktop .lnk via PowerShell. Returns the lnk path (Windows style)."""
-    lnk_win  = f"C:\\Users\\{win_user}\\Desktop\\BitPredict.lnk"
+    # Query actual Desktop path — handles OneDrive redirection
+    desk_result = subprocess.run(
+        ["powershell.exe", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+        capture_output=True, text=True,
+    )
+    if desk_result.returncode != 0 or not desk_result.stdout.strip():
+        raise RuntimeError(f"Could not detect Desktop path:\n{desk_result.stderr}")
+    desktop_win = desk_result.stdout.strip()
+    lnk_win = desktop_win + "\\BitPredict.lnk"
 
     # Convert WSL paths to Windows UNC paths
     # /home/apriedkalns/btc_signals → \\wsl$\Ubuntu\home\apriedkalns\btc_signals
@@ -149,7 +157,7 @@ $s.TargetPath = 'wscript.exe'
 $s.Arguments = '"{vbs_unc}"'
 $s.IconLocation = '{ico_unc},0'
 $s.Description = 'BitPredict - Bitcoin signal app'
-$s.WorkingDirectory = 'C:\\Users\\{win_user}\\Desktop'
+$s.WorkingDirectory = '{desktop_win}'
 $s.Save()
 Write-Host "Shortcut created at {lnk_win}"
 """
