@@ -32,7 +32,7 @@ from app.widgets.verdict_panel import VerdictPanel
 from app.price_ticker import PriceTicker
 from app.worker import DataWorker
 
-_TICKER_INTERVAL_MS = 30_000  # 30 seconds
+_TICKER_INTERVAL_MS = 10_000  # 10 seconds
 
 _SETTINGS_FILE = Path.home() / ".bitpredict" / "settings.json"
 _DISCLAIMER = "BitPredict describes historical patterns. It does not predict the future. Use at your own risk."
@@ -238,7 +238,7 @@ class MainWindow(QMainWindow):
 
     def _on_live_price(self, price: float) -> None:
         self._verdict_panel.update_live_price(price)
-        self._status_bar.showMessage(f"Live  ${price:,.2f}  (signals updated on refresh)")
+        self._status_bar.showMessage(f"Live  ${price:,.2f}  · Binance US  (signals updated on refresh)")
 
     # ── Data loading ─────────────────────────────────────────────────────
 
