@@ -125,15 +125,30 @@ def create_lnk(win_user: str, ico_path: Path, vbs_path: Path) -> str:
     def to_unc(p: Path) -> str:
         return "\\\\wsl$\\Ubuntu" + str(p).replace("/", "\\")
 
-    ico_unc = to_unc(ico_path)
     vbs_unc = to_unc(vbs_path)
+
+    # Copy .ico to a native Windows path — Explorer can't reliably load icons from WSL UNC
+    appdata_result = subprocess.run(
+        ["powershell.exe", "-Command", "[Environment]::GetFolderPath('LocalApplicationData')"],
+        capture_output=True, text=True,
+    )
+    appdata = appdata_result.stdout.strip()
+    win_ico_dir  = appdata + "\\BitPredict"
+    win_ico_path = win_ico_dir + "\\bitpredict.ico"
+    subprocess.run(
+        ["powershell.exe", "-Command",
+         f"New-Item -ItemType Directory -Force -Path '{win_ico_dir}' | Out-Null; "
+         f"Copy-Item -Force '{to_unc(ico_path)}' '{win_ico_path}'"],
+        capture_output=True,
+    )
+    print(f"  Copied icon to {win_ico_path}")
 
     ps = f"""
 $ws = New-Object -ComObject WScript.Shell
 $s = $ws.CreateShortcut('{lnk_win}')
 $s.TargetPath = 'wscript.exe'
 $s.Arguments = '"{vbs_unc}"'
-$s.IconLocation = '{ico_unc},0'
+$s.IconLocation = '{win_ico_path},0'
 $s.Description = 'BitPredict - Bitcoin signal app'
 $s.WorkingDirectory = '{desktop_win}'
 $s.Save()

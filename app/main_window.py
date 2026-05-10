@@ -274,6 +274,7 @@ class MainWindow(QMainWindow):
         self._rec = rec
 
         self._verdict_panel.update(sig, rec)
+        self._poll_price()  # re-fetch live price; update() just wrote the stale OHLCV close
         self._detail_panel.update(sig)
         if hasattr(self, "_extended_context_panel"):
             self._extended_context_panel.update(sig)
