@@ -143,6 +143,10 @@ class VerdictPanel(QWidget):
     def refresh_button(self) -> QPushButton:
         return self._refresh_btn
 
+    def update_live_price(self, price: float) -> None:
+        """Update price label only — does not touch signal/verdict state."""
+        self._price_label.setText(f"${price:,.2f}  ●")
+
     def show_loading(self):
         self._verdict_label.setText("Loading…")
         self._verdict_label.setStyleSheet(

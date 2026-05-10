@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -29,7 +29,10 @@ from app.widgets.detail_panel import DetailPanel
 from app.widgets.extended_context_panel import ExtendedContextPanel
 from app.widgets.journal_panel import JournalPanel
 from app.widgets.verdict_panel import VerdictPanel
+from app.price_ticker import PriceTicker
 from app.worker import DataWorker
+
+_TICKER_INTERVAL_MS = 30_000  # 30 seconds
 
 _SETTINGS_FILE = Path.home() / ".bitpredict" / "settings.json"
 _DISCLAIMER = "BitPredict describes historical patterns. It does not predict the future. Use at your own risk."
@@ -63,6 +66,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._settings = self._load_settings()
         self._worker: DataWorker | None = None
+        self._ticker: PriceTicker | None = None
         self._sig: dict | None = None
         self._analogs = None
         self._rec: dict | None = None
@@ -77,6 +81,7 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self._status_bar)
 
         self._refresh()
+        self._start_price_ticker()
 
     # ── UI construction ──────────────────────────────────────────────────
 
@@ -213,6 +218,25 @@ class MainWindow(QMainWindow):
 
         layout.addStretch()
         return w
+
+    # ── Live price ticker ────────────────────────────────────────────────
+
+    def _start_price_ticker(self) -> None:
+        self._price_timer = QTimer(self)
+        self._price_timer.setInterval(_TICKER_INTERVAL_MS)
+        self._price_timer.timeout.connect(self._poll_price)
+        self._price_timer.start()
+
+    def _poll_price(self) -> None:
+        if self._ticker and self._ticker.isRunning():
+            return
+        self._ticker = PriceTicker()
+        self._ticker.price_ready.connect(self._on_live_price)
+        self._ticker.start()
+
+    def _on_live_price(self, price: float) -> None:
+        self._verdict_panel.update_live_price(price)
+        self._status_bar.showMessage(f"Live  ${price:,.2f}  (signals updated on refresh)")
 
     # ── Data loading ─────────────────────────────────────────────────────
 
