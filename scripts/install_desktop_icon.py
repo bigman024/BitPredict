@@ -26,7 +26,8 @@ except ImportError:
 
 # ── Project paths ─────────────────────────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).parent.parent.resolve()
-ICO_PATH     = PROJECT_ROOT / "bitpredict.ico"
+ICO_PATH     = PROJECT_ROOT / "bitpredict2.ico"
+_OLD_ICO     = PROJECT_ROOT / "bitpredict.ico"
 VBS_PATH     = PROJECT_ROOT / "bitpredict.vbs"
 
 # ── Icon drawing ──────────────────────────────────────────────────────────────
@@ -112,6 +113,13 @@ def create_lnk(win_user: str, ico_path: Path, vbs_path: Path) -> str:
     desktop_win = desk_result.stdout.strip()
     lnk_win = desktop_win + "\\BitPredict.lnk"
 
+    # Delete stale shortcut so Windows discards its cached icon for that path
+    subprocess.run(
+        ["powershell.exe", "-Command",
+         f"if (Test-Path '{lnk_win}') {{ Remove-Item '{lnk_win}' -Force }}"],
+        capture_output=True,
+    )
+
     # Convert WSL paths to Windows UNC paths
     # /home/apriedkalns/btc_signals → \\wsl$\Ubuntu\home\apriedkalns\btc_signals
     def to_unc(p: Path) -> str:
@@ -129,6 +137,8 @@ $s.IconLocation = '{ico_unc},0'
 $s.Description = 'BitPredict - Bitcoin signal app'
 $s.WorkingDirectory = '{desktop_win}'
 $s.Save()
+Start-Sleep -Milliseconds 500
+ie4uinit.exe -show
 Write-Host "Shortcut created at {lnk_win}"
 """
     result = subprocess.run(
@@ -154,8 +164,12 @@ def main() -> None:
     print(f"  Windows user: {win_user}")
     print(f"  Desktop: C:\\Users\\{win_user}\\Desktop")
 
+    # Clean up old icon path (forces Windows cache miss on new path)
+    if _OLD_ICO.exists():
+        _OLD_ICO.unlink()
+
     # Step 2: generate .ico
-    print("\n[2/4] Generating bitpredict.ico...")
+    print("\n[2/4] Generating bitpredict2.ico...")
     generate_ico(ICO_PATH)
 
     # Step 3: write .vbs launcher
