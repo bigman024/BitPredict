@@ -238,7 +238,7 @@ class MainWindow(QMainWindow):
 
     def _on_live_price(self, price: float) -> None:
         self._verdict_panel.update_live_price(price)
-        self._status_bar.showMessage(f"Live  ${price:,.2f}  · Binance US  (signals updated on refresh)")
+        self._status_bar.showMessage(f"Live  ${price:,.2f}  · CoinGecko  (signals updated on refresh)")
 
     # ── Data loading ─────────────────────────────────────────────────────
 
