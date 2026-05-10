@@ -72,7 +72,8 @@ class MainWindow(QMainWindow):
         self._rec: dict | None = None
 
         self.setWindowTitle("BitPredict")
-        self.setWindowIcon(QIcon(btc_icon_pixmap(64)))
+        _ico = Path(__file__).parent.parent / "bitpredict2.ico"
+        self.setWindowIcon(QIcon(str(_ico)) if _ico.exists() else QIcon(btc_icon_pixmap(64)))
         self.setMinimumSize(700, 580)
         self.setStyleSheet(_DARK_STYLE)
 
@@ -226,6 +227,7 @@ class MainWindow(QMainWindow):
         self._price_timer.setInterval(_TICKER_INTERVAL_MS)
         self._price_timer.timeout.connect(self._poll_price)
         self._price_timer.start()
+        self._poll_price()  # fire immediately; don't wait 30 s for first update
 
     def _poll_price(self) -> None:
         if self._ticker and self._ticker.isRunning():
