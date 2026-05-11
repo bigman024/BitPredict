@@ -25,9 +25,12 @@ _VERDICT_COLORS = {
 }
 
 _DISCLAIMER = (
-    "BUY signals use inverted analog matching. Measured accuracy: 64.9% over 14-day horizons "
-    "across all historical data (p<0.0001). ~1 in 3 BUY signals will lose money. "
-    "Use suggested position size. Use the journal. Past patterns do not guarantee future results."
+    "Directional signals are currently disabled. Recalibration in May 2026 revealed the original "
+    "64.9% accuracy was inflated by a feature scaling bias (raw atr feature caused regime "
+    "clustering). After fixing the bias, the strategy shows 56.5% accuracy on out-of-sample test "
+    "data, which is not statistically significant (p=0.082). The app will display only NEUTRAL "
+    "verdicts until market conditions change or methodology improvements demonstrate measurable "
+    "edge on a new test window."
 )
 
 

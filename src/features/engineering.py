@@ -28,7 +28,6 @@ def build_features(df: pd.DataFrame, atr_period: int = 14) -> pd.DataFrame:
         macd_hist_norm   macd_hist / ATR  -- volatility-normalized MACD
         rsi              RSI(14) pass-through
         bb_pct           Bollinger %B pass-through
-        atr              ATR(14) pass-through
     """
     out = add_indicators(df, rsi_period=atr_period)  # adds rsi, macd*, bb*, atr
     close = out["close"]
@@ -78,7 +77,11 @@ def build_features(df: pd.DataFrame, atr_period: int = 14) -> pd.DataFrame:
     return out
 
 
-# Canonical list of ML feature columns (used by trainer and evaluator)
+# Canonical list of ML feature columns (used by trainer and evaluator).
+# 'atr' (raw dollar ATR) was removed permanently in May 2026: it caused cosine similarity to
+# cluster 2024-era analogs (ATR ~$3,000 vs 2019 ~$300), inflating measured BUY accuracy from
+# a true ~56% to an apparent 64.9%. ATR is still computed internally for normalization but
+# must not be used as a standalone similarity feature.
 FEATURE_COLS: list[str] = [
     "atr_dist_ma20",
     "atr_dist_ma50",
@@ -95,6 +98,5 @@ FEATURE_COLS: list[str] = [
     "macd_hist_norm",
     "rsi",
     "bb_pct",
-    "atr",
     "regime_encoded",  # added by regime.py; 0-3 integer
 ]

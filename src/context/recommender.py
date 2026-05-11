@@ -1,14 +1,35 @@
-"""Verdict engine — BUY_SIGNAL enabled via inverted UNFAVORABLE analog pattern.
+"""Verdict engine — directional signals DISABLED as of May 2026.
 
-Phase 5.5 calibration result (verdict a):
-  When the analog pool shows bearish win-rate (≤40%), inverting that signal
-  produces a BUY with 64.9% accuracy at 14d across train/val/test splits
-  (p<0.0001). FAVORABLE remains disabled — it has no edge in either direction.
-  The BUY signal is suppressed in trend_down regimes (26.5% win rate, p=0.009).
+May 2026 diagnostic findings (scripts/diag_*.py):
+  The original 64.9% BUY accuracy was inflated by a feature scaling bias: the
+  raw 'atr' value (dollar ATR) in FEATURE_COLS caused cosine similarity to
+  systematically prefer 2024-era analogs (84.5% of pool), because ATR in 2024
+  (~$3,000) is an order of magnitude larger than in 2019 (~$300), and
+  StandardScaler normalization does not eliminate this cross-epoch drift.
 
-Calibrated constants (from phase55_calibration.py):
-  target: +8.0% (median of actual winning BUY trades)
-  stop:   -5.6% (median of actual losing BUY trades)
+  After removing 'atr' from FEATURE_COLS (src/features/engineering.py), the
+  patched system was re-calibrated:
+    train 14d:  62.2% (p<0.0001) — significant
+    val   14d:  67.2% (p<0.0001) — significant
+    test  14d:  56.5% (p=0.0822) — NOT statistically significant
+  Forced-diversity counterfactual gap: 15pp (threshold for "bias fixed" is 5pp).
+
+  Verdict (b): edge exists historically but does not hold on the current test
+  window (Jan 2025 → May 2026, a BTC bear period of -13%). BUY_SIGNAL is not
+  safe to trade on. App reverts to NEUTRAL-only mode until a future
+  recalibration on a new test window demonstrates statistically significant edge.
+
+Re-enablement checklist (do not remove this comment until all boxes are checked):
+  [ ] New test window covers ≥12 months of out-of-sample data
+  [ ] Test-set accuracy ≥ 60% with p < 0.05
+  [ ] Forced-diversity gap ≤ 5pp (natural pool ≈ diverse pool)
+  [ ] _DIRECTIONAL_SIGNALS_DISABLED flipped to False by hand after review
+
+Calibrated constants (from patched phase55_calibration.py run, May 2026):
+  target: +4.3% (median of analog positive outcomes)
+  stop:   -9.4% (25th pct of all analog outcomes)
+  NOTE: these values are INACTIVE while _DIRECTIONAL_SIGNALS_DISABLED = True.
+  Do not use them for live trading until the re-enablement checklist is complete.
 """
 
 from __future__ import annotations
@@ -24,9 +45,11 @@ VERDICT_EXTREME_CAUTION = "EXTREME_CAUTION"
 VERDICT_FAVORABLE = "NEUTRAL"
 VERDICT_UNFAVORABLE = "NEUTRAL"
 
-# Calibrated from phase55_calibration.py output (actual realized returns)
-_CALIBRATED_TARGET_PCT = 0.080   # median winning BUY trade at 14d
-_CALIBRATED_STOP_PCT   = -0.056  # median losing BUY trade at 14d (negative)
+# Calibrated from patched phase55_calibration.py run (May 2026, atr-removed features)
+# NOTE: these values are INACTIVE while directional signals are disabled.
+# Do not use for live trading until the re-enablement checklist in the docstring is complete.
+_CALIBRATED_TARGET_PCT = 0.043   # +4.3% — median of analog positive outcomes (patched May 2026)
+_CALIBRATED_STOP_PCT   = -0.094  # -9.4% — 25th pct of all analog outcomes (patched May 2026)
 
 _UNFAV_WIN_RATE_THRESHOLD = 0.40  # analog win_rate ≤ this → BUY_SIGNAL
 _MIN_ANALOGS_FOR_CONTEXT = 10
@@ -71,41 +94,20 @@ def make_recommendation(
     median_ret = float(outcomes.median()) if n > 0 else 0.0
 
     # ── Verdict logic ─────────────────────────────────────────────────────────
+    # Directional signals DISABLED (May 2026): test accuracy 56.5%, p=0.082 — not significant.
+    # BUY_SIGNAL is forced unreachable. All inputs return NEUTRAL (or EXTREME_CAUTION in high_vol).
+    # To re-enable: complete the checklist in the module docstring, remove this block,
+    # and restore the buy_eligible logic below.
+    verdict = VERDICT_NEUTRAL
+    confidence = 0.5
     position_size_pct = 0
     suggested_target = None
     suggested_stop = None
     buy_reasoning: list[dict] = []
 
-    buy_eligible = (
-        n >= _MIN_ANALOGS_FOR_CONTEXT
-        and win_rate <= _UNFAV_WIN_RATE_THRESHOLD
-        and regime not in _SUPPRESS_REGIMES
-    )
-
-    if buy_eligible:
-        confidence = round(1.0 - win_rate, 3)   # 0.60–1.0
-        verdict = VERDICT_BUY_SIGNAL
-        position_size_pct = _position_size(confidence)
-        if current_price > 0:
-            suggested_target = round(current_price * (1 + _CALIBRATED_TARGET_PCT))
-            suggested_stop   = round(current_price * (1 + _CALIBRATED_STOP_PCT))
-
-        # Top-5 analog details for "Why BUY?" panel
-        if not analogs.empty:
-            for _, row in analogs.head(5).iterrows():
-                buy_reasoning.append({
-                    "date":       str(row.get("analog_date", ""))[:10],
-                    "similarity": round(float(row.get("similarity", 0)), 3),
-                    "outcome_14d": round(float(row.get("outcome_14d", float("nan"))), 4)
-                    if not pd.isna(row.get("outcome_14d")) else None,
-                })
-
-    elif regime == "high_vol":
+    if regime == "high_vol":
         confidence = round(min(1.0, rvol * 3), 3)
         verdict = VERDICT_EXTREME_CAUTION
-    else:
-        confidence = 0.5
-        verdict = VERDICT_NEUTRAL
 
     # ── Rationale ─────────────────────────────────────────────────────────────
     n_up = int((outcomes > 0).sum()) if n > 0 else 0
@@ -119,6 +121,7 @@ def make_recommendation(
     med_str = f"{median_ret:+.1%}" if not np.isnan(median_ret) else "N/A"
 
     if verdict == VERDICT_BUY_SIGNAL:
+        # This branch is unreachable while directional signals are disabled (May 2026).
         rationale = (
             f"BUY SIGNAL: In {n} similar past setups, Bitcoin's price pattern "
             f"looked bearish ({win_rate:.0%} of analogs showed losses). "
@@ -127,7 +130,7 @@ def make_recommendation(
             f"what the analogs predicted. "
             f"Regime: {regime_label}. RSI at {rsi_pct}th percentile. "
             f"Suggested position: {position_size_pct}% of budget. "
-            f"Target: +8.0% | Stop: -5.6% | Max hold: 21 days."
+            f"Target: +{_CALIBRATED_TARGET_PCT:.1%} | Stop: {_CALIBRATED_STOP_PCT:.1%} | Max hold: 21 days."
         )
     elif n >= _MIN_ANALOGS_FOR_CONTEXT:
         rationale = (
@@ -169,8 +172,8 @@ def make_recommendation(
         if strength < 2:
             caveats.append("Confluence signal is weak (fewer than 2 indicators aligned).")
         caveats.append(
-            "FAVORABLE signals remain disabled — they showed no edge in either direction. "
-            "Only inverted UNFAVORABLE→BUY is active."
+            "Directional signals (BUY and FAVORABLE) are disabled as of May 2026. "
+            "See module docstring for re-enablement criteria."
         )
     caveats.append("Past setups are not predictions. This is pattern context only.")
 
