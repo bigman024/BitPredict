@@ -1,8 +1,10 @@
 """On-chain Bitcoin data fetcher.
 
 Sources (all free, no API key):
-  - blockchain.com chart API: active addresses, tx count, hash rate, mempool
+  - blockchain.com chart API: active addresses, tx count, hash rate, mempool,
+    fees_usd, output_volume_btc, median_conf_time
   - CoinMetrics community API: SOPR, NVT, exchange flows, realized cap (→ MVRV)
+  - CoinGecko: BTC spot volume (btc_volume_cg)
 
 Missing data is left as NaN — XGBoost handles NaN natively.
 Cache: data/onchain_1d.parquet, stale after 23h.
@@ -84,7 +86,16 @@ def _coinmetrics_metrics(metrics: list[str]) -> pd.DataFrame:
             frames.extend(rows2)
             break  # community API typically doesn't paginate; one shot is enough
     except Exception as exc:
-        print(f"  [onchain] CoinMetrics {metrics} failed: {exc}")
+        msg = str(exc)
+        if "403" in msg or "Forbidden" in msg:
+            print(
+                "  [onchain] CoinMetrics 403 Forbidden — SOPR/NVT/MVRV/exchange-flow "
+                "unavailable. The community API now requires a free API key. "
+                "Register at https://coinmetrics.io/community-network-data/ and set "
+                "COINMETRICS_API_KEY env var, or accept that these features will be NaN."
+            )
+        else:
+            print(f"  [onchain] CoinMetrics {metrics} failed: {exc}")
         return pd.DataFrame()
 
     if not frames:
@@ -104,23 +115,50 @@ def _coinmetrics_metrics(metrics: list[str]) -> pd.DataFrame:
     return result
 
 
+def _coingecko_btc_volume(days: int = 1826) -> pd.Series:
+    """Fetch daily BTC volume from CoinGecko (free tier, no key required)."""
+    try:
+        from pycoingecko import CoinGeckoAPI  # type: ignore
+        cg = CoinGeckoAPI()
+        data = cg.get_coin_market_chart_by_id(
+            id="bitcoin", vs_currency="usd", days=days, interval="daily"
+        )
+        volumes = data.get("total_volumes", [])
+        if not volumes:
+            return pd.Series(dtype=float, name="btc_volume_cg")
+        df = pd.DataFrame(volumes, columns=["ts", "volume"])
+        df["date"] = pd.to_datetime(df["ts"], unit="ms", utc=True).dt.normalize()
+        df = df.drop_duplicates(subset="date", keep="last")
+        s = df.set_index("date")["volume"].astype(float)
+        s.index.name = "datetime"
+        s.name = "btc_volume_cg"
+        return s
+    except Exception as exc:
+        print(f"  [onchain] CoinGecko BTC volume failed: {exc}")
+        return pd.Series(dtype=float, name="btc_volume_cg")
+
+
 def fetch_onchain(force_refresh: bool = False) -> pd.DataFrame:
     """Return daily on-chain DataFrame with DatetimeIndex.
 
     Available columns (subset present depends on API availability):
       active_addresses, tx_count, hash_rate, mempool_bytes,
+      fees_usd, output_volume_btc, median_conf_time,
       sopr, exchange_flow_in, exchange_flow_out, net_exchange_flow,
-      mvrv, nvt_adj
+      mvrv, nvt_adj, btc_volume_cg
     """
     if not force_refresh and not _is_stale():
         return pd.read_parquet(_CACHE_PATH)
 
     print("  [onchain] Fetching blockchain.com metrics...")
     bc_metrics = {
-        "n-unique-addresses": "active_addresses",
-        "n-transactions":     "tx_count",
-        "hash-rate":          "hash_rate",
-        "mempool-size":       "mempool_bytes",
+        "n-unique-addresses":       "active_addresses",
+        "n-transactions":           "tx_count",
+        "hash-rate":                "hash_rate",
+        "mempool-size":             "mempool_bytes",
+        "transaction-fees-usd":     "fees_usd",
+        "output-volume":            "output_volume_btc",
+        "median-confirmation-time": "median_conf_time",
     }
     series_list = []
     for metric, colname in bc_metrics.items():
@@ -164,6 +202,14 @@ def fetch_onchain(force_refresh: bool = False) -> pd.DataFrame:
     if "market_cap" in base.columns and "realized_cap" in base.columns:
         rc = base["realized_cap"].replace(0, np.nan)
         base["mvrv"] = base["market_cap"] / rc
+
+    # CoinGecko BTC spot volume
+    print("  [onchain] Fetching CoinGecko BTC volume...")
+    cg_vol = _coingecko_btc_volume()
+    if not cg_vol.empty:
+        if cg_vol.index.tz is not None:
+            cg_vol.index = cg_vol.index.tz_localize(None)
+        base = base.join(cg_vol, how="outer")
 
     # Sort, deduplicate
     base = base[~base.index.duplicated(keep="last")].sort_index()

@@ -28,6 +28,7 @@ from app.widgets.analog_panel import AnalogPanel
 from app.widgets.detail_panel import DetailPanel
 from app.widgets.extended_context_panel import ExtendedContextPanel
 from app.widgets.journal_panel import JournalPanel
+from app.widgets.orderflow_panel import OrderflowPanel
 from app.widgets.verdict_panel import VerdictPanel
 from app.price_ticker import PriceTicker
 from app.worker import DataWorker
@@ -91,6 +92,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self._build_dashboard_tab(), "Dashboard")
         tabs.addTab(self._build_analogs_tab(), "Analogs")
         tabs.addTab(self._build_extended_context_tab(), "Market Context")
+        tabs.addTab(self._build_orderflow_tab(), "Order Flow")
         tabs.addTab(self._build_journal_tab(), "Journal")
         tabs.addTab(self._build_settings_tab(), "Settings")
         self.setCentralWidget(tabs)
@@ -151,6 +153,14 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(8, 8, 8, 8)
         self._journal_panel = JournalPanel()
         layout.addWidget(self._journal_panel)
+        return w
+
+    def _build_orderflow_tab(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(8, 8, 8, 8)
+        self._orderflow_panel = OrderflowPanel()
+        layout.addWidget(self._orderflow_panel)
         return w
 
     def _build_extended_context_tab(self) -> QWidget:
@@ -249,6 +259,8 @@ class MainWindow(QMainWindow):
         self._verdict_panel.show_loading()
         if hasattr(self, "_extended_context_panel"):
             self._extended_context_panel.show_loading()
+        if hasattr(self, "_orderflow_panel"):
+            self._orderflow_panel.show_loading()
         if hasattr(self, "_status_bar"):
             self._status_bar.showMessage("Fetching data…")
 
@@ -280,6 +292,8 @@ class MainWindow(QMainWindow):
             self._extended_context_panel.update(sig)
         if hasattr(self, "_journal_panel"):
             self._journal_panel.update(sig, rec)
+        if hasattr(self, "_orderflow_panel"):
+            self._orderflow_panel.update(sig.get("cvd_data"))
 
         horizon_str = self._horizon_combo.currentText() if hasattr(self, "_horizon_combo") else "14 days"
         horizon = int(horizon_str.split()[0])

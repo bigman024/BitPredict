@@ -18,3 +18,4 @@ trades.json
 *.log
 .claude/
 .DS_Store
+.netlify/

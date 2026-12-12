@@ -77,6 +77,19 @@ class DataWorker(QThread):
             ctx = _build_context_snapshot(df_onchain, df_macro, raw)
             sig["extended_context"] = ctx
 
+            # CVD / order flow — fetch separately, fail gracefully
+            try:
+                from src.data.orderflow import fetch_cvd_daily
+                df_cvd = fetch_cvd_daily(force_refresh=self.force_refresh)
+                # Merge close price into CVD df so the panel can render the price subplot
+                price_close = raw["close"].copy()
+                if price_close.index.tz is not None:
+                    price_close.index = price_close.index.tz_localize(None)
+                df_cvd = df_cvd.join(price_close.rename("close"), how="left")
+                sig["cvd_data"] = df_cvd if not df_cvd.empty else None
+            except Exception:
+                sig["cvd_data"] = None
+
             self.ready.emit(sig, analogs, rec)
         except Exception as exc:
             self.error.emit(str(exc))
